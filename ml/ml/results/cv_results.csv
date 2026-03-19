@@ -1,0 +1,6 @@
+Metric,Train Mean,Train Std,Val Mean,Val Std
+Accuracy,0.8406,0.0228,0.8163,0.0395
+Precision,0.8501,0.0091,0.8289,0.0178
+Recall,0.8406,0.0228,0.8163,0.0395
+F1 Score,0.8438,0.0174,0.82,0.0308
+ROC-AUC,0.8314,0.0108,0.7603,0.0248

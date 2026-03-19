@@ -1,0 +1,48 @@
+# BOS Flight Delay Predictor — Master Requirements
+#==============================================================
+# Install all:         pip install -r requirements.txt
+# Backend only:        pip install -r backend/requirements.txt
+# ML only:             pip install -r ml/requirements.txt
+# Frontend:            cd frontend && npm install
+#=============================================================
+
+
+# Backend (FastAPI)
+fastapi==0.111.0
+uvicorn[standard]==0.29.0
+python-dotenv==1.0.1
+httpx==0.27.0
+
+# Database
+sqlalchemy==2.0.30
+psycopg2-binary==2.9.9
+alembic==1.13.1
+
+# API & Data Fetching
+requests==2.31.0
+pydantic==2.7.1
+pydantic-settings==2.2.1
+
+# Scheduler
+apscheduler==3.10.4
+
+# ML & Data Science
+pandas==2.2.2
+numpy==1.26.4
+scikit-learn==1.4.2
+joblib==1.4.2
+
+# Visualization (ML evaluation & plots)
+matplotlib==3.8.4
+seaborn==0.13.2
+
+# Frontend dependencies are managed via npm.
+# Run: cd frontend && npm install
+#
+# Key frontend packages (defined in frontend/package.json):
+#   react                 ^18.2.0
+#   react-dom             ^18.2.0
+#   react-router-dom      ^6.22.3
+#   axios                 ^1.6.8
+#   vite                  ^5.2.0
+#   @vitejs/plugin-react  ^4.2.1

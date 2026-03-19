@@ -1,0 +1,5 @@
+Metric,Default,Tuned,Improvement
+Accuracy,0.8233,0.8555,0.0322
+Precision,0.8208,0.842,0.0212
+Recall,0.8233,0.8555,0.0322
+F1,0.822,0.843,0.021
