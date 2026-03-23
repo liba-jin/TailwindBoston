@@ -1,3 +1,5 @@
+from api.routes_escape_boston import router_escape_boston
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
@@ -31,6 +33,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(router_escape_boston)
 app.include_router(router_flights)
 app.include_router(router_weather)
 app.include_router(router_predictions)
