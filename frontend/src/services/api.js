@@ -1,6 +1,6 @@
 import axios from 'axios'
 
-const BASE = import.meta.env.VITE_API_URL || 'http://localhost:8001'
+const BASE = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8001'
 const api  = axios.create({ baseURL: BASE })
 
 export const getFlights     = (direction = 'all') => api.get(`/api/flights/?direction=${direction}`)
@@ -13,3 +13,5 @@ export const refreshWeather    = ()           => api.get('/api/weather/refresh')
 export const getPredictions    = (limit = 100) => api.get(`/api/predictions/?limit=${limit}`)
 export const getPredictionStats = ()           => api.get('/api/predictions/stats')
 export const runPredictions    = ()            => api.post('/api/predictions/run')
+
+export const planEscapeBoston = (payload) => api.post('/api/escape-boston/plan', payload)
