@@ -1,4 +1,4 @@
-import axios from 'axios'
+﻿import axios from 'axios'
 
 const BASE = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8001'
 const api  = axios.create({ baseURL: BASE })
@@ -15,3 +15,4 @@ export const getPredictionStats = ()           => api.get('/api/predictions/stat
 export const runPredictions    = ()            => api.post('/api/predictions/run')
 
 export const planEscapeBoston = (payload) => api.post('/api/escape-boston/plan', payload)
+export const chatEscapeBoston = (payload) => api.post('/api/escape-boston/chat', payload)

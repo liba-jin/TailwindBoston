@@ -1,4 +1,4 @@
-from datetime import date, datetime, timedelta
+﻿from datetime import date, datetime, timedelta
 from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator
@@ -21,6 +21,37 @@ class EscapeBostonRequest(BaseModel):
     @classmethod
     def normalize_destination(cls, value: Optional[str]) -> Optional[str]:
         return value.upper() if value else value
+
+
+class CoordinatorDraft(BaseModel):
+    origin: str = "BOS"
+    destination: Optional[str] = None
+    departure_date: Optional[date] = None
+    budget: Optional[float] = None
+    mode: Optional[Literal["search", "try_luck"]] = None
+    preference: Optional[Literal["balanced", "cheapest", "fastest", "most_reliable"]] = None
+
+    @field_validator("origin")
+    @classmethod
+    def normalize_draft_origin(cls, value: str) -> str:
+        return (value or "BOS").upper()
+
+    @field_validator("destination")
+    @classmethod
+    def normalize_draft_destination(cls, value: Optional[str]) -> Optional[str]:
+        return value.upper() if value else value
+
+
+class CoordinatorChatRequest(BaseModel):
+    message: str
+    trip_draft: CoordinatorDraft = Field(default_factory=CoordinatorDraft)
+
+
+class CoordinatorChatResponse(BaseModel):
+    type: Literal["followup", "results", "error"]
+    message: str
+    trip_draft: CoordinatorDraft
+    recommendations: Optional[list["RankedFlight"]] = None
 
 
 class FlightOption(BaseModel):
@@ -86,6 +117,9 @@ class EscapeBostonResponse(BaseModel):
     query_summary: EscapeBostonRequest
     recommendations: list[RankedFlight]
     message: str
+
+
+CoordinatorChatResponse.model_rebuild()
 
 
 def build_datetime(day: date, hour: int, minute: int = 0) -> datetime:

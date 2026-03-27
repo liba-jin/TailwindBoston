@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { planEscapeBoston } from '../services/api'
+﻿import { useState } from 'react'
+import { chatEscapeBoston, planEscapeBoston } from '../services/api'
 
 const INITIAL_MESSAGE = {
   role: 'assistant',
@@ -7,6 +7,7 @@ const INITIAL_MESSAGE = {
 }
 
 const INITIAL_DRAFT = {
+  origin: 'BOS',
   destination: null,
   departure_date: null,
   budget: null,
@@ -16,7 +17,6 @@ const INITIAL_DRAFT = {
 
 export default function EscapeBoston() {
   const [messages, setMessages] = useState([INITIAL_MESSAGE])
-  const [step, setStep] = useState('destination')
   const [draft, setDraft] = useState(INITIAL_DRAFT)
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
@@ -24,121 +24,74 @@ export default function EscapeBoston() {
   const [response, setResponse] = useState(null)
   const [hasStarted, setHasStarted] = useState(false)
 
-  const placeholder = useMemo(() => {
-    const map = {
-      destination: 'Miami, SEA, or "try your luck"',
-      departure_date: '2026-03-28',
-      budget: '350 or "skip"',
-      preference: 'balanced, cheapest, fastest, or most reliable',
-      done: 'Refresh the page to start a new trip',
-    }
-    return map[step] || 'Type your answer'
-  }, [step])
-
   const pushMessage = (role, text) => {
     setMessages(prev => [...prev, { role, text }])
   }
 
   const startTryYourLuck = async () => {
-    if (loading || hasStarted) return
+    if (loading) return
     setHasStarted(true)
     setInput('')
     setError('')
-    const departureDate = daysFromToday(21)
+    setResponse(null)
+
     const luckyDraft = {
       ...INITIAL_DRAFT,
       mode: 'try_luck',
       destination: null,
-      departure_date: departureDate,
+      departure_date: daysFromToday(21),
       budget: null,
       preference: 'balanced',
     }
+
     setDraft(luckyDraft)
     pushMessage('user', 'Lucky Landing')
-    pushMessage(
-      'assistant',
-      'I am generating a Lucky Landing set with flexible departure and return dates, prioritizing cheap and punctual options.'
-    )
-    setStep('planning')
+    pushMessage('assistant', 'I am generating a Lucky Landing set with flexible one-way options, prioritizing cheap and punctual flights.')
+
     await runPlanner(luckyDraft)
   }
 
   const onSubmit = async (event) => {
     event.preventDefault()
-    if (!input.trim() || loading || step === 'done') return
-
-    if (!hasStarted) setHasStarted(true)
+    if (!input.trim() || loading) return
 
     const answer = input.trim()
     setInput('')
     setError('')
+    setResponse(null)
+    if (!hasStarted) setHasStarted(true)
+
     pushMessage('user', answer)
+    setLoading(true)
 
-    if (step === 'destination') {
-      const wantsLuck = answer.toLowerCase().includes('luck')
-      const normalizedDestination = answer.trim().toUpperCase()
-      if (!wantsLuck && !SUPPORTED_DESTINATIONS.has(normalizedDestination)) {
-        pushMessage(
-          'assistant',
-          `I do not recognize "${answer}" as a supported destination yet. Please enter a valid airport code like MIA, SEA, SFO, LAS, or ORD.`
-        )
-        return
+    try {
+      const result = await chatEscapeBoston({
+        message: answer,
+        trip_draft: draft,
+      })
+
+      const data = result.data
+      if (data.trip_draft) {
+        setDraft(data.trip_draft)
       }
-      setDraft(prev => ({
-        ...prev,
-        mode: wantsLuck ? 'try_luck' : 'search',
-        destination: wantsLuck ? null : normalizedDestination,
-      }))
-      pushMessage('assistant', 'When would you like to leave Boston? Please use YYYY-MM-DD.')
-      setStep('departure_date')
-      return
-    }
+      pushMessage('assistant', data.message)
 
-    if (step === 'departure_date') {
-      if (!isValidDateInput(answer)) {
-        pushMessage('assistant', 'Please enter the departure date in YYYY-MM-DD format.')
-        return
+      if (data.type === 'results' && data.recommendations) {
+        setResponse({
+          message: data.message,
+          recommendations: data.recommendations,
+        })
       }
-      setDraft(prev => ({ ...prev, departure_date: answer }))
-      pushMessage('assistant', 'Do you have a budget in mind? Enter a number, or say "skip".')
-      setStep('budget')
-      return
-    }
 
-    if (step === 'budget') {
-      const normalized = answer.toLowerCase()
-      if (!normalized.includes('skip') && !isValidBudgetInput(answer)) {
-        pushMessage('assistant', 'Please enter a whole number budget like 350, or say "skip".')
-        return
+      if (data.type === 'error') {
+        setError(data.message)
       }
-      setDraft(prev => ({
-        ...prev,
-        budget: normalized.includes('skip') ? null : Number(answer),
-      }))
-      pushMessage('assistant', 'What should I prioritize: balanced, cheapest, fastest, or most reliable?')
-      setStep('preference')
-      return
-    }
-
-    if (step === 'preference') {
-      const normalizedPreference = normalizePreference(answer)
-      if (!normalizedPreference) {
-        pushMessage('assistant', 'Please choose one of these: balanced, cheapest, fastest, or most reliable.')
-        return
-      }
-      const nextDraft = {
-        ...draft,
-        preference: normalizedPreference,
-      }
-      setDraft(nextDraft)
-      setStep('planning')
-
-      const summary = nextDraft.mode === 'try_luck'
-        ? `Got it. I will try my luck from Boston on ${nextDraft.departure_date}.`
-        : `Got it. I will look for flights from Boston to ${nextDraft.destination} on ${nextDraft.departure_date}.`
-      pushMessage('assistant', summary)
-
-      await runPlanner(nextDraft)
+    } catch (err) {
+      const message = err?.response?.data?.detail || 'Tailwind Boston could not complete that coordinator step yet.'
+      setError(message)
+      pushMessage('assistant', 'Something went wrong while processing that message. Please try again.')
+    } finally {
+      setLoading(false)
     }
   }
 
@@ -157,11 +110,9 @@ export default function EscapeBoston() {
       const result = await planEscapeBoston(payload)
       setResponse(result.data)
       pushMessage('assistant', 'I found a set of ranked options. Here are the best ones.')
-      setStep('done')
     } catch (err) {
       setError(err?.response?.data?.detail || 'Tailwind Boston could not build an itinerary yet.')
       pushMessage('assistant', 'Something went wrong while planning that trip. Please refresh and try again.')
-      setStep('done')
     } finally {
       setLoading(false)
     }
@@ -179,7 +130,6 @@ export default function EscapeBoston() {
           setInput={setInput}
           onSubmit={onSubmit}
           loading={loading}
-          placeholder={placeholder}
           startTryYourLuck={startTryYourLuck}
         />
       ) : (
@@ -190,7 +140,6 @@ export default function EscapeBoston() {
           onSubmit={onSubmit}
           loading={loading}
           error={error}
-          placeholder={placeholder}
           response={response}
         />
       )}
@@ -198,7 +147,7 @@ export default function EscapeBoston() {
   )
 }
 
-function LandingView({ input, setInput, onSubmit, loading, placeholder, startTryYourLuck }) {
+function LandingView({ input, setInput, onSubmit, loading, startTryYourLuck }) {
   return (
     <div style={{
       minHeight: '100vh',
@@ -236,7 +185,7 @@ function LandingView({ input, setInput, onSubmit, loading, placeholder, startTry
           <input
             value={input}
             onChange={event => setInput(event.target.value)}
-            placeholder={placeholder}
+            placeholder="MIA on 2026-05-08 under 350, or SEA next Friday"
             disabled={loading}
             style={{
               flex: 1,
@@ -267,14 +216,13 @@ function LandingView({ input, setInput, onSubmit, loading, placeholder, startTry
             onClick={startTryYourLuck}
             disabled={loading}
             style={{
-              border: 'none',
+              border: '1px solid rgba(148, 163, 184, 0.18)',
               background: '#f8fafc',
               color: '#102a43',
               borderRadius: 999,
               padding: '12px 18px',
               fontSize: 18,
               cursor: 'pointer',
-              border: '1px solid rgba(148, 163, 184, 0.18)',
               whiteSpace: 'nowrap',
             }}
           >
@@ -287,10 +235,10 @@ function LandingView({ input, setInput, onSubmit, loading, placeholder, startTry
           color: '#6b7280',
           fontSize: 14,
           lineHeight: 1.6,
-          maxWidth: 660,
+          maxWidth: 720,
           marginInline: 'auto',
         }}>
-          Tailwind Boston helps you choose the ideal flight with less friction, clearer ranking, and a little more freedom to travel your way.
+          Tailwind Boston helps you choose the ideal flight with less friction, clearer ranking, and a more talkable coordinator that can guide you from vague travel intent to a ranked set of flights.
         </p>
       </div>
     </div>
@@ -304,7 +252,6 @@ function ConversationView({
   onSubmit,
   loading,
   error,
-  placeholder,
   response,
 }) {
   return (
@@ -345,7 +292,7 @@ function ConversationView({
         <input
           value={input}
           onChange={event => setInput(event.target.value)}
-          placeholder={placeholder}
+          placeholder="Say where and when you want to fly from Boston"
           disabled={loading}
           style={{
             flex: 1,
@@ -481,23 +428,6 @@ function LogoMark({ small = false }) {
   )
 }
 
-function normalizePreference(value) {
-  const normalized = value.trim().toLowerCase()
-  if (normalized.includes('cheap')) return 'cheapest'
-  if (normalized.includes('fast')) return 'fastest'
-  if (normalized.includes('reliable')) return 'most_reliable'
-  if (normalized.includes('balanced')) return 'balanced'
-  return null
-}
-
-function isValidDateInput(value) {
-  return /^\d{4}-\d{2}-\d{2}$/.test(value.trim())
-}
-
-function isValidBudgetInput(value) {
-  return /^\d+$/.test(value.trim())
-}
-
 function daysFromToday(daysAhead) {
   const date = new Date()
   date.setDate(date.getDate() + daysAhead)
@@ -517,15 +447,3 @@ const iconButtonStyle = {
   cursor: 'pointer',
   padding: '0 8px 2px',
 }
-
-const SUPPORTED_DESTINATIONS = new Set([
-  'ACK', 'ACY', 'ATL', 'AUS', 'AVL', 'BNA', 'BUF', 'BUR', 'BWI', 'BZN',
-  'CHS', 'CLE', 'CLT', 'CMH', 'CVG', 'DAL', 'DCA', 'DEN', 'DFW', 'DTW',
-  'EWR', 'EYW', 'FLL', 'GRB', 'GSP', 'HDN', 'HNL', 'HOU', 'IAD', 'IAH',
-  'ILM', 'IND', 'ISP', 'JAC', 'JAX', 'JFK', 'LAS', 'LAX', 'LGA', 'LGB',
-  'MCI', 'MCO', 'MDW', 'MIA', 'MKE', 'MSN', 'MSP', 'MSY', 'MTJ', 'MVY',
-  'MYR', 'OAK', 'OMA', 'ORD', 'ORF', 'PBI', 'PDX', 'PHL', 'PHX', 'PIT',
-  'PNS', 'PQI', 'PSP', 'RDU', 'RIC', 'ROC', 'RSW', 'SAN', 'SAT', 'SAV',
-  'SBN', 'SDF', 'SEA', 'SFO', 'SJC', 'SJU', 'SLC', 'SMF', 'SRQ', 'STL',
-  'STT', 'SYR', 'TPA', 'TVC'
-])

@@ -1,7 +1,12 @@
+﻿from pathlib import Path
+
+from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from api.routes_escape_boston import router_escape_boston
+
+load_dotenv(Path(__file__).resolve().parent.parent / '.env')
 
 app = FastAPI(
     title="Tailwind Boston API",
