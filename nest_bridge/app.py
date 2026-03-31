@@ -1,11 +1,12 @@
 ﻿from __future__ import annotations
 
 import os
-from typing import Any, Optional
+from typing import Any
 
 import requests
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 load_dotenv()
@@ -32,14 +33,6 @@ class A2ARequest(BaseModel):
     role: str = "user"
     content: MessageContent
     conversation_id: str
-
-
-class A2AResponse(BaseModel):
-    role: str = "assistant"
-    content: MessageContent
-    conversation_id: str
-    trip_draft: Optional[dict[str, Any]] = None
-    recommendations: Optional[list[dict[str, Any]]] = None
 
 
 def _backend_chat(message: str, trip_draft: dict[str, Any]) -> dict[str, Any]:
@@ -90,8 +83,8 @@ def agent_facts() -> dict[str, Any]:
     }
 
 
-@app.post("/a2a", response_model=A2AResponse)
-def a2a(request: A2ARequest) -> A2AResponse:
+@app.post("/a2a")
+def a2a(request: A2ARequest):
     if request.content.type != "text":
         raise HTTPException(status_code=400, detail="Only text content is supported.")
 
@@ -112,10 +105,14 @@ def a2a(request: A2ARequest) -> A2AResponse:
     updated_draft = result.get("trip_draft") or trip_draft
     conversation_state[request.conversation_id] = updated_draft
 
-    return A2AResponse(
-        role="assistant",
-        content=MessageContent(type="text", text=result.get("message", "No response from backend.")),
-        conversation_id=request.conversation_id,
-        trip_draft=updated_draft,
-        recommendations=result.get("recommendations"),
-    )
+    payload = {
+        "role": "assistant",
+        "content": {
+            "type": "text",
+            "text": result.get("message", "No response from backend."),
+        },
+        "conversation_id": request.conversation_id,
+        "trip_draft": updated_draft,
+        "recommendations": result.get("recommendations") or [],
+    }
+    return JSONResponse(content=payload)
