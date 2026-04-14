@@ -1,22 +1,211 @@
 # Tailwind Boston
 
-Tailwind Boston is a Boston-based flight-planning agent that helps users explore and rank outbound flight options from Boston. The project combines a minimal conversational frontend, a deployed FastAPI backend, and a NEST/NANDA bridge so the system can function both as a public web application and as a registered agent.
+Tailwind Boston is a Boston-based travel planning system built around a **network of agents**. The project starts with flight discovery from Boston and is evolving into a multi-agent experience where the user can move from flight recommendation to booking, trip planning, and purchase support.
 
-## Current MVP
+## Core Plan
 
-The current MVP includes:
+The target system is organized around **five agents**:
 
+1. **Coordinator Agent**
+2. **Flight Rating and Recommendation Agent**
+3. **Ticket Booking Agent**
+4. **Itinerary Agent**
+5. **Purchase Agent**
+
+This is the main architecture direction for the project.
+
+## Agent Responsibilities
+
+### 1. Coordinator Agent
+
+The Coordinator Agent is the main entry point for the user.
+
+It is responsible for:
+- receiving user requests
+- collecting travel intent and missing details
+- routing the user to the right specialist agent
+- managing the conversation flow across the system
+
+### 2. Flight Rating and Recommendation Agent
+
+This agent is responsible for:
+- retrieving candidate outbound flights from Boston
+- filtering results
+- comparing options
+- ranking and recommending flights to the user
+
+This agent can use supporting tools such as:
+- flight information APIs
+- weather data APIs
+- future punctuality modeling
+- ranking logic
+
+### 3. Ticket Booking Agent
+
+This agent is responsible for:
+- handling flight selection after recommendation
+- preparing booking actions
+- connecting to a future OTA or booking provider
+- returning booking status or next-step information
+
+### 4. Itinerary Agent
+
+This agent is responsible for:
+- generating destination-side travel plans after flight selection
+- building activity schedules for the user’s available time slots
+- using real location data where possible
+- recommending what to do during the trip
+
+The current Guidance Agent flow is the first implemented version of this itinerary behavior.
+
+### 5. Purchase Agent
+
+This agent is responsible for:
+- recommending trip-related purchases
+- surfacing useful travel items or destination-specific needs
+- supporting the user beyond transportation alone
+
+## What Is and Is Not an Agent
+
+In this architecture:
+- the **five items above are agents**
+- APIs, models, and algorithms are **supporting tools**, not agents
+
+Examples of supporting tools:
+- flight information API
+- weather data API
+- Geoapify Places API
+- punctuality model
+- ranking algorithm
+- booking / shopping platform APIs
+
+## Current Project Status
+
+The project currently includes:
 - a public frontend deployed on Vercel
 - a public backend deployed on Render
 - a public NEST bridge deployed on Render
-- a working registered agent on NANDA
-- a conversation flow for guided search
-- a one-click `Lucky Landing` discovery mode
+- successful NANDA registration
+- a working guided flight recommendation flow
+- a working `Lucky Landing` shortcut
+- an implemented Guidance / Itinerary flow that starts after a flight is selected
+- monorepo scaffolding for the five-agent architecture
 
-Important current limitations:
+## Current Implemented Specialist Flow
 
-- current flight options are still mock/demo data rather than live airline inventory
-- the punctuality modeling stage is still pending and has not been finalized yet
+The first real post-flight specialist flow is the **Guidance Agent / Itinerary Agent** flow.
+
+Current behavior:
+- user gets flight results
+- user selects one specific flight
+- user is asked: `Need a plan for your trip?`
+- user selects availability in the next 7 days
+- availability is limited to:
+  - `Morning`
+  - `Afternoon`
+  - `Evening`
+- user chooses a travel preference:
+  - `culture`
+  - `nature`
+  - `food`
+  - `relaxation`
+  - `nightlife`
+- the system generates a destination plan
+
+Current itinerary output includes:
+- exact time ranges for activities
+- estimated duration
+- real place names when live location data is available
+- addresses
+- a reason for each recommendation
+- one backup plan for each time slot
+
+## Time Slot Definitions
+
+The itinerary flow uses these slot definitions:
+- **Morning**: `6:00 AM - 12:00 PM`
+- **Afternoon**: `12:00 PM - 6:00 PM`
+- **Evening**: `6:00 PM - 12:00 AM`
+
+## Current Architecture Layers
+
+Tailwind Boston currently operates through these practical layers:
+
+1. **Frontend**
+2. **Backend**
+3. **NEST bridge**
+4. **Emerging multi-agent service structure**
+
+### Frontend
+
+The frontend is a React + Vite interface where users can:
+- enter a trip request
+- answer follow-up questions
+- trigger `Lucky Landing`
+- review ranked flight options
+- choose a flight for itinerary generation
+- generate a trip plan
+
+### Backend
+
+The backend is a FastAPI application that currently handles:
+- the conversational coordinator flow
+- flight recommendation logic
+- guidance / itinerary generation
+- supporting routing for the current MVP
+
+### NEST Bridge
+
+The NEST bridge exposes:
+- `/health`
+- `/agent_facts.json`
+- `/a2a`
+
+It allows the project to appear and operate as a registered NANDA/NEST-compatible agent.
+
+## Agent Network Direction
+
+The intended service-level structure is:
+
+```mermaid
+flowchart LR
+    U["User"] --> C["Coordinator Agent"]
+    C --> F["Flight Rating and Recommendation Agent"]
+    C --> B["Ticket Booking Agent"]
+    C --> I["Itinerary Agent"]
+    C --> P["Purchase Agent"]
+
+    F --> FA["Flight Info API"]
+    F --> WA["Weather Data API"]
+    F --> PM["Punctuality Model"]
+    F --> RA["Ranking Algorithm"]
+
+    B --> OTA["Booking / OTA API"]
+    I --> GA["Geoapify Places API"]
+    P --> SA["Shopping / Product API"]
+```
+
+This means:
+- the **Coordinator Agent** orchestrates the system
+- the **Flight Agent** handles flight recommendation
+- the **Booking Agent** handles booking flow
+- the **Itinerary Agent** handles activity planning
+- the **Purchase Agent** handles trip-related purchases
+- APIs and models are used underneath as tools
+
+## Monorepo Structure
+
+The repository is moving toward a monorepo-based multi-agent structure.
+
+Current agent scaffolding exists under:
+- `agents/coordinator_agent/`
+- `agents/flight_agent/`
+- `agents/booking_agent/`
+- `agents/itinerary_agent/`
+- `agents/purchase_agent/`
+- `agents/shared/`
+
+This allows the agents to be developed and eventually deployed separately while still sharing schemas and project context.
 
 ## Public URLs
 
@@ -27,188 +216,44 @@ Important current limitations:
 - Agent facts: `https://tailwindboston-nanda.onrender.com/agent_facts.json`
 - A2A endpoint: `https://tailwindboston-nanda.onrender.com/a2a`
 
-## System Architecture
-
-Tailwind Boston has three practical layers:
-
-1. **Frontend**
-2. **Backend**
-3. **NEST bridge**
-
-### Frontend
-
-The frontend is a minimal React + Vite interface where users can:
-
-- type a travel request
-- answer follow-up questions
-- click `Lucky Landing` for one-click discovery
-- view ranked recommendations
-
-### Backend
-
-The backend is a FastAPI application that handles:
-
-- the conversational coordinator flow
-- trip draft collection
-- candidate flight generation
-- provisional reliability scoring
-- ranking and recommendation output
-
-### NEST Bridge
-
-The NEST bridge is a thin wrapper service that exposes:
-
-- `/health`
-- `/agent_facts.json`
-- `/a2a`
-
-It forwards NEST-style requests to the deployed Tailwind Boston backend and makes the project registrable in NANDA.
-
-## Current Internal Structure
-
-The current implementation is best described as an **agent-led workflow** rather than a collection of separately deployed microservices.
-
-The main orchestrator is:
-
-- **Coordinator Agent**
-
-The rest of the pipeline currently includes:
-
-- flight search / flight retrieval stage
-- provisional punctuality scoring stage
-- ranking stage
-
-These stages are inside the same deployed backend service.
-
-## Long-Run Target Pipeline
-
-In the longer-term version of the system, the architecture should be:
-
-```mermaid
-flowchart LR
-    C["Coordinator Agent"] --> F["Flight Info API"]
-    F --> W["Weather Data API"]
-    W --> P["Punctuality Model"]
-    P --> R["Ranking Algorithm"]
-```
-
-This means:
-
-- the **Coordinator Agent** handles conversation and planning orchestration
-- the **Flight Info API** provides flight candidates
-- the **Weather Data API** provides operational weather context
-- the **Punctuality Model** is a planned future component for reliability estimation
-- the **Ranking Algorithm** produces the final ranked itineraries
-
-Important wording:
-
-- **Coordinator** is the main agent
-- **Punctuality** is a model
-- **Ranking** is an algorithm
-
-## User Flow
-
-### Guided Search
-
-1. user opens Tailwind Boston
-2. user enters a destination or travel intent
-3. Coordinator collects or validates the trip draft
-4. the system generates candidate one-way flights
-5. the system scores and ranks options
-6. the UI returns recommendation cards
-
-### Lucky Landing
-
-1. user opens Tailwind Boston
-2. user clicks `Lucky Landing`
-3. the system skips guided questioning
-4. the backend generates a flexible discovery set
-5. options are ranked and returned directly
-
-## Deployment Model
-
-### Frontend deployment
-
-- Platform: Vercel
-- Purpose: user-facing UI
-
-### Backend deployment
-
-- Platform: Render
-- Purpose: main application logic
-
-### NEST deployment
-
-- Platform: Render
-- Purpose: NEST/NANDA-compatible bridge
-
-## NANDA / NEST Integration
-
-Tailwind Boston is registered as a NANDA agent through the bridge service.
-
-The bridge enables:
-
-- public health checks
-- public agent metadata
-- A2A-style requests
-- discovery in the NANDA registry
-
 ## Tech Stack
 
 ### Frontend
-
 - React
 - Vite
 - JavaScript / JSX
 - Vercel
 
 ### Backend
-
 - FastAPI
 - Python
 - Uvicorn
 - Render
 
-### LLM / AI
+### Current External Services
+- Gemini API
+- Geoapify Places API
 
-- Gemini API for coordinator-side language understanding
-
-### NEST layer
-
+### NEST / NANDA Layer
 - FastAPI bridge service
 - Render
 
-## Example A2A Input
+## Current Limitations
 
-```json
-{
-  "role": "user",
-  "content": {
-    "type": "text",
-    "text": "MIA on 2026-05-08 under 350"
-  },
-  "conversation_id": "test-1"
-}
-```
+Important current limitations:
+- flight inventory is still not fully backed by a real end-to-end airline booking pipeline
+- booking, purchase, and itinerary specialist agents are still being expanded from scaffold to full behavior
+- some destinations depend on curated airport-to-city context in the current itinerary MVP
+- the five-agent architecture is partially implemented and still under active buildout
 
-## Current Status
+## Development Direction
 
-The project currently has:
-
-- public deployment
-- working frontend
-- working backend
-- working NEST bridge
-- successful NANDA registration
-
-## Next Improvements
-
-The strongest next improvements are:
-
-- replace mock flight retrieval with a real flight information API
-- add weather data API integration into the long-run pipeline
-- finalize and integrate the punctuality modeling stage
-- make the ranking pipeline use richer real-world signals
+The next major steps are:
+- continue separating the five agents into clearer standalone services
+- deepen the Flight Recommendation Agent with real data sources
+- expand the Ticket Booking Agent beyond placeholder flow
+- expand the Itinerary Agent with richer real destination activities
+- build out the Purchase Agent with meaningful product recommendations
 
 ## License
 
