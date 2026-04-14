@@ -1,4 +1,4 @@
-﻿from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator
@@ -117,6 +117,67 @@ class EscapeBostonResponse(BaseModel):
     query_summary: EscapeBostonRequest
     recommendations: list[RankedFlight]
     message: str
+
+
+class GuidancePlanRequest(BaseModel):
+    chosen_flight: RankedFlight
+    destination: str
+    selected_slots: list[str] = Field(default_factory=list)
+    preference: Literal["culture", "nature", "food", "relaxation", "nightlife"] = "culture"
+
+    @field_validator("destination")
+    @classmethod
+    def normalize_guidance_destination(cls, value: str) -> str:
+        return value.upper().strip()
+
+    @field_validator("selected_slots")
+    @classmethod
+    def validate_selected_slots(cls, value: list[str]) -> list[str]:
+        allowed = {"morning", "afternoon", "evening"}
+        validated: list[str] = []
+        for item in value:
+            try:
+                date_part, slot_part = item.split("|", 1)
+            except ValueError as exc:
+                raise ValueError("Each selected slot must look like YYYY-MM-DD|morning/afternoon/evening.") from exc
+            date.fromisoformat(date_part)
+            if slot_part not in allowed:
+                raise ValueError("Slot part must be one of morning, afternoon, or evening.")
+            validated.append(item)
+        return validated
+
+
+class GuidanceActivity(BaseModel):
+    title: str
+    place_name: str
+    address: str
+    reason: str
+    start_time: str
+    end_time: str
+    estimated_duration_minutes: int = Field(ge=15)
+    estimated_duration_label: str
+
+
+class GuidanceBackupPlan(BaseModel):
+    title: str
+    place_name: str
+    address: str
+    reason: str
+
+
+class GuidanceSlotPlan(BaseModel):
+    slot: str
+    slot_label: Literal["Morning", "Afternoon", "Evening"]
+    slot_window: str
+    activities: list[GuidanceActivity]
+    backup_plan: GuidanceBackupPlan
+
+
+class GuidancePlanResponse(BaseModel):
+    message: str
+    destination: str
+    preference: Literal["culture", "nature", "food", "relaxation", "nightlife"]
+    plan: list[GuidanceSlotPlan]
 
 
 CoordinatorChatResponse.model_rebuild()

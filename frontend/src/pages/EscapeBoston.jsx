@@ -1,5 +1,5 @@
-﻿import { useState } from 'react'
-import { chatEscapeBoston, planEscapeBoston } from '../services/api'
+import { useEffect, useState } from 'react'
+import { chatEscapeBoston, generateGuidancePlan, planEscapeBoston } from '../services/api'
 
 const INITIAL_MESSAGE = {
   role: 'assistant',
@@ -23,10 +23,32 @@ export default function EscapeBoston() {
   const [error, setError] = useState('')
   const [response, setResponse] = useState(null)
   const [hasStarted, setHasStarted] = useState(false)
+  const [guidanceChoice, setGuidanceChoice] = useState(null)
+  const [guidanceSlots, setGuidanceSlots] = useState([])
+  const [guidancePreference, setGuidancePreference] = useState('culture')
+  const [guidanceLoading, setGuidanceLoading] = useState(false)
+  const [guidanceResult, setGuidanceResult] = useState(null)
+  const [selectedGuidanceFlightId, setSelectedGuidanceFlightId] = useState(null)
 
   const pushMessage = (role, text) => {
     setMessages(prev => [...prev, { role, text }])
   }
+
+  const chooseGuidanceFlight = (flightId) => {
+    setSelectedGuidanceFlightId(flightId)
+    setGuidanceChoice(null)
+    setGuidanceSlots([])
+    setGuidancePreference('culture')
+    setGuidanceResult(null)
+  }
+
+  useEffect(() => {
+    setGuidanceChoice(null)
+    setGuidanceSlots([])
+    setGuidancePreference('culture')
+    setGuidanceResult(null)
+    setSelectedGuidanceFlightId(null)
+  }, [response?.recommendations?.[0]?.flight_id])
 
   const startTryYourLuck = async () => {
     if (loading) return
@@ -118,6 +140,36 @@ export default function EscapeBoston() {
     }
   }
 
+  const toggleGuidanceSlot = (slot) => {
+    setGuidanceSlots(prev => (
+      prev.includes(slot) ? prev.filter(item => item !== slot) : [...prev, slot]
+    ))
+  }
+
+  const buildGuidancePlan = async () => {
+    if (!response?.recommendations?.length || guidanceSlots.length === 0 || guidanceLoading || !selectedGuidanceFlightId) return
+
+    setGuidanceLoading(true)
+    setError('')
+
+    try {
+      const chosenFlight = response.recommendations.find((flight) => flight.flight_id === selectedGuidanceFlightId)
+      if (!chosenFlight) return
+      const result = await generateGuidancePlan({
+        chosen_flight: chosenFlight,
+        destination: chosenFlight.destination,
+        selected_slots: guidanceSlots,
+        preference: guidancePreference,
+      })
+      setGuidanceResult(result.data)
+      pushMessage('assistant', result.data.message)
+    } catch (err) {
+      setError(err?.response?.data?.detail || 'Tailwind Boston could not build a trip plan yet.')
+    } finally {
+      setGuidanceLoading(false)
+    }
+  }
+
   return (
     <div style={{
       minHeight: '100vh',
@@ -141,6 +193,17 @@ export default function EscapeBoston() {
           loading={loading}
           error={error}
           response={response}
+          guidanceChoice={guidanceChoice}
+          setGuidanceChoice={setGuidanceChoice}
+          guidanceSlots={guidanceSlots}
+          toggleGuidanceSlot={toggleGuidanceSlot}
+          guidancePreference={guidancePreference}
+          setGuidancePreference={setGuidancePreference}
+          guidanceLoading={guidanceLoading}
+          guidanceResult={guidanceResult}
+          buildGuidancePlan={buildGuidancePlan}
+          selectedGuidanceFlightId={selectedGuidanceFlightId}
+          setSelectedGuidanceFlightId={chooseGuidanceFlight}
         />
       )}
     </div>
@@ -253,6 +316,17 @@ function ConversationView({
   loading,
   error,
   response,
+  guidanceChoice,
+  setGuidanceChoice,
+  guidanceSlots,
+  toggleGuidanceSlot,
+  guidancePreference,
+  setGuidancePreference,
+  guidanceLoading,
+  guidanceResult,
+  buildGuidancePlan,
+  selectedGuidanceFlightId,
+  setSelectedGuidanceFlightId,
 }) {
   return (
     <div style={{ maxWidth: 1080, margin: '0 auto', padding: '32px 20px 56px' }}>
@@ -368,8 +442,177 @@ function ConversationView({
                 </div>
 
                 <p style={{ marginTop: 14, color: '#334155', lineHeight: 1.6 }}>{flight.explanation}</p>
+
+                <div style={{ marginTop: 14 }}>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedGuidanceFlightId(flight.flight_id)}
+                    style={selectedGuidanceFlightId === flight.flight_id ? primaryChipStyle : secondaryChipStyle}
+                  >
+                    {selectedGuidanceFlightId === flight.flight_id ? 'Selected for trip plan' : 'Choose this flight'}
+                  </button>
+                </div>
               </article>
             ))}
+          </div>
+
+          <div style={{
+            marginTop: 28,
+            background: '#fff',
+            border: '1px solid rgba(148, 163, 184, 0.18)',
+            borderRadius: 20,
+            padding: 18,
+            boxShadow: '0 14px 34px rgba(15, 23, 42, 0.05)',
+          }}>
+            <div style={{ fontSize: 22, marginBottom: 8, color: '#102a43' }}>Need a plan for your trip?</div>
+            <p style={{ marginTop: 0, color: '#475569', lineHeight: 1.6 }}>
+              {selectedGuidanceFlightId
+                ? 'Tell the Guidance Agent when you are free over the next week and what kind of trip mood you want.'
+                : 'Choose one flight first, then the Guidance Agent will build the plan around that destination.'}
+            </p>
+
+            <div style={{ display: 'flex', gap: 10, marginBottom: 18, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={() => setGuidanceChoice(true)}
+                disabled={!selectedGuidanceFlightId}
+                style={guidanceChoice === true ? primaryChipStyle : disabledChipStyle(!selectedGuidanceFlightId)}
+              >
+                Yes, build a plan
+              </button>
+              <button
+                type="button"
+                onClick={() => setGuidanceChoice(false)}
+                disabled={!selectedGuidanceFlightId}
+                style={guidanceChoice === false ? primaryChipStyle : disabledChipStyle(!selectedGuidanceFlightId)}
+              >
+                No thanks
+              </button>
+            </div>
+
+            {guidanceChoice === true && selectedGuidanceFlightId && (
+              <div>
+                <div style={{ marginBottom: 10, fontWeight: 600, color: '#102a43' }}>
+                  Availability in the next 7 days
+                </div>
+                <div style={{ display: 'grid', gap: 12, marginBottom: 18 }}>
+                  {buildNextWeekSlots().map(({ dateLabel, slots }) => (
+                    <div key={dateLabel} style={{ display: 'grid', gap: 8 }}>
+                      <div style={{ fontSize: 14, color: '#475569', fontWeight: 600 }}>{dateLabel}</div>
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        {slots.map((slot) => (
+                          <button
+                            key={slot.value}
+                            type="button"
+                            onClick={() => toggleGuidanceSlot(slot.value)}
+                            style={guidanceSlots.includes(slot.value) ? primaryChipStyle : secondaryChipStyle}
+                          >
+                            {slot.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div style={{ marginBottom: 10, fontWeight: 600, color: '#102a43' }}>
+                  Trip preference
+                </div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 18 }}>
+                  {['culture', 'nature', 'food', 'relaxation', 'nightlife'].map((item) => (
+                    <button
+                      key={item}
+                      type="button"
+                      onClick={() => setGuidancePreference(item)}
+                      style={guidancePreference === item ? primaryChipStyle : secondaryChipStyle}
+                    >
+                      {capitalize(item)}
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  disabled={guidanceLoading || guidanceSlots.length === 0 || !selectedGuidanceFlightId}
+                  onClick={buildGuidancePlan}
+                  style={{
+                    border: 'none',
+                    background: '#102a43',
+                    color: '#fff',
+                    borderRadius: 999,
+                    padding: '12px 18px',
+                    fontSize: 15,
+                    cursor: guidanceLoading || guidanceSlots.length === 0 || !selectedGuidanceFlightId ? 'not-allowed' : 'pointer',
+                    opacity: guidanceLoading || guidanceSlots.length === 0 || !selectedGuidanceFlightId ? 0.55 : 1,
+                  }}
+                >
+                  {guidanceLoading ? 'Building your plan...' : 'Generate tourist plan'}
+                </button>
+              </div>
+            )}
+
+            {guidanceResult && (
+              <div style={{ marginTop: 24 }}>
+                <div style={{ fontSize: 18, fontWeight: 600, color: '#102a43', marginBottom: 8 }}>
+                  Guidance Agent Plan for {guidanceResult.destination}
+                </div>
+                <p style={{ color: '#475569', marginTop: 0 }}>
+                  Preference: {capitalize(guidanceResult.preference)}
+                </p>
+                <div style={{ display: 'grid', gap: 12 }}>
+                  {guidanceResult.plan.map((slotPlan) => (
+                    <div key={slotPlan.slot} style={{
+                      background: '#f8fafc',
+                      borderRadius: 16,
+                      border: '1px solid #e2e8f0',
+                      padding: '14px 16px',
+                    }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', marginBottom: 10 }}>
+                        <div style={{ fontSize: 12, color: '#64748b' }}>{formatSlotLabel(slotPlan.slot)}</div>
+                        <div style={{ fontSize: 12, color: '#475569', fontWeight: 600 }}>{slotPlan.slot_window}</div>
+                      </div>
+                      <div style={{ display: 'grid', gap: 10 }}>
+                        {slotPlan.activities.map((activity, index) => (
+                          <div key={`${slotPlan.slot}-${index}-${activity.place_name}`} style={{
+                            background: '#fff',
+                            borderRadius: 12,
+                            border: '1px solid #e2e8f0',
+                            padding: '12px 14px',
+                          }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+                              <div style={{ fontSize: 12, color: '#0f766e', fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1 }}>
+                                Activity {index + 1}
+                              </div>
+                              <div style={{ fontSize: 13, color: '#334155', fontWeight: 600 }}>
+                                {activity.start_time} - {activity.end_time} | Estimated {activity.estimated_duration_label}
+                              </div>
+                            </div>
+                            <div style={{ fontSize: 16, fontWeight: 700, color: '#102a43', margin: '4px 0 6px' }}>{activity.title}</div>
+                            <div style={{ fontSize: 14, color: '#0f172a', marginBottom: 4 }}>{activity.place_name}</div>
+                            <div style={{ fontSize: 13, color: '#64748b', marginBottom: 8 }}>{activity.address}</div>
+                            <div style={{ color: '#334155', lineHeight: 1.6 }}>{activity.reason}</div>
+                          </div>
+                        ))}
+                        <div style={{
+                          background: '#fff7ed',
+                          borderRadius: 12,
+                          border: '1px solid #fdba74',
+                          padding: '12px 14px',
+                        }}>
+                          <div style={{ fontSize: 12, color: '#c2410c', fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1, marginBottom: 6 }}>
+                            Backup plan for this slot
+                          </div>
+                          <div style={{ fontSize: 16, fontWeight: 700, color: '#9a3412', marginBottom: 6 }}>{slotPlan.backup_plan.title}</div>
+                          <div style={{ fontSize: 14, color: '#7c2d12', marginBottom: 4 }}>{slotPlan.backup_plan.place_name}</div>
+                          <div style={{ fontSize: 13, color: '#9a3412', marginBottom: 8 }}>{slotPlan.backup_plan.address}</div>
+                          <div style={{ color: '#7c2d12', lineHeight: 1.6 }}>{slotPlan.backup_plan.reason}</div>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </section>
       )}
@@ -434,8 +677,45 @@ function daysFromToday(daysAhead) {
   return date.toISOString().slice(0, 10)
 }
 
+function buildNextWeekSlots() {
+  const labels = ['Morning', 'Afternoon', 'Evening']
+  const values = ['morning', 'afternoon', 'evening']
+  return Array.from({ length: 7 }, (_, index) => {
+    const date = new Date()
+    date.setDate(date.getDate() + index + 1)
+    const iso = date.toISOString().slice(0, 10)
+    return {
+      dateLabel: date.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }),
+      slots: values.map((value, slotIndex) => ({
+        value: `${iso}|${value}`,
+        label: labels[slotIndex],
+      })),
+    }
+  })
+}
+
+function capitalize(value) {
+  return value.charAt(0).toUpperCase() + value.slice(1)
+}
+
 function formatDate(value) {
   return new Date(value).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+}
+
+function formatSlotLabel(value) {
+  if (value === 'unassigned') return 'Flexible'
+  const [date, dayPart] = value.split('|')
+  const formatted = new Date(date).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
+  return `${formatted} - ${capitalize(dayPart)}`
+}
+
+function groupGuidancePlan(plan) {
+  const grouped = new Map()
+  plan.forEach((item) => {
+    if (!grouped.has(item.slot)) grouped.set(item.slot, [])
+    grouped.get(item.slot).push(item)
+  })
+  return Array.from(grouped.entries()).map(([slot, items]) => ({ slot, items }))
 }
 
 const iconButtonStyle = {
@@ -447,3 +727,35 @@ const iconButtonStyle = {
   cursor: 'pointer',
   padding: '0 8px 2px',
 }
+
+const primaryChipStyle = {
+  border: 'none',
+  background: '#102a43',
+  color: '#fff',
+  borderRadius: 999,
+  padding: '10px 14px',
+  fontSize: 14,
+  cursor: 'pointer',
+}
+
+const secondaryChipStyle = {
+  border: '1px solid rgba(148, 163, 184, 0.24)',
+  background: '#f8fafc',
+  color: '#102a43',
+  borderRadius: 999,
+  padding: '10px 14px',
+  fontSize: 14,
+  cursor: 'pointer',
+}
+
+function disabledChipStyle(disabled) {
+  return disabled
+    ? {
+        ...secondaryChipStyle,
+        opacity: 0.5,
+        cursor: 'not-allowed',
+      }
+    : secondaryChipStyle
+}
+
+
