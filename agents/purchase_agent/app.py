@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 
+from agents.purchase_agent.service import generate_purchase_suggestions
 from agents.shared.schemas import PurchaseRequest, PurchaseResponse
 
 app = FastAPI(title="Tailwind Boston Purchase Agent", version="0.1.0")
@@ -12,13 +13,4 @@ def health():
 
 @app.post("/suggest", response_model=PurchaseResponse)
 def suggest_products(payload: PurchaseRequest):
-    destination = payload.destination.upper()
-    suggestions = [
-        "Carry-on organizer",
-        "Portable charger",
-        f"Destination-ready essentials for {destination}",
-    ]
-    return PurchaseResponse(
-        message=f"Purchase suggestions prepared for the {destination} trip context.",
-        suggested_items=suggestions,
-    )
+    return generate_purchase_suggestions(payload)

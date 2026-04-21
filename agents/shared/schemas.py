@@ -132,11 +132,26 @@ class PurchaseRequest(BaseModel):
     destination: str
     travel_context: Optional[str] = None
     weather_context: Optional[str] = None
+    trip_length_days: Optional[int] = None
+    budget_level: Optional[Literal["low", "medium", "high"]] = None
+
+    @field_validator("destination")
+    @classmethod
+    def normalize_destination(cls, value: str) -> str:
+        return value.upper().strip()
+
+
+class PurchaseSuggestion(BaseModel):
+    name: str
+    category: Literal["essentials", "electronics", "weather", "clothing", "travel", "personal"]
+    reason: str
+    priority: Literal["high", "medium", "low"]
 
 
 class PurchaseResponse(BaseModel):
     message: str
-    suggested_items: list[str]
+    destination: str
+    suggested_items: list[PurchaseSuggestion]
 
 
 class CoordinatorChatResponse(BaseModel):
