@@ -1,5 +1,5 @@
 from datetime import date, datetime
-from typing import Literal, Optional
+from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -126,6 +126,19 @@ class ItineraryResponse(BaseModel):
     destination: str
     preference: GuidancePreference
     plan: list[ItinerarySlotPlan]
+
+
+class AgentMessageContent(BaseModel):
+    type: str = "text"
+    text: str
+    data: Optional[dict[str, Any]] = None
+
+
+class ItineraryA2ARequest(BaseModel):
+    role: str = "user"
+    content: AgentMessageContent
+    conversation_id: str
+    itinerary_request: Optional[ItineraryRequest] = None
 
 
 class PurchaseRequest(BaseModel):

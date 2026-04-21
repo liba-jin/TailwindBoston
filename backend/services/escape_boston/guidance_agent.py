@@ -1,5 +1,6 @@
 import json
 import os
+import uuid
 from datetime import datetime
 from urllib import error, parse, request
 
@@ -317,11 +318,26 @@ def _local_guidance_plan(payload: GuidancePlanRequest) -> GuidancePlanResponse:
 
 
 def run_guidance_plan(payload: GuidancePlanRequest) -> GuidancePlanResponse:
-    service_url = os.getenv("GUIDANCE_AGENT_URL", "").strip()
+    service_url = os.getenv("ITINERARY_AGENT_URL", "").strip() or os.getenv("GUIDANCE_AGENT_URL", "").strip()
     if service_url:
-        body = json.dumps(payload.model_dump(mode="json")).encode("utf-8")
+        body = json.dumps(
+            {
+                "role": "user",
+                "content": {
+                    "type": "text",
+                    "text": f"Build a {payload.preference}-leaning itinerary for {payload.destination}.",
+                },
+                "conversation_id": f"guidance-{payload.chosen_flight.flight_id}-{uuid.uuid4().hex[:8]}",
+                "itinerary_request": {
+                    "selected_flight": payload.chosen_flight.model_dump(mode="json"),
+                    "destination": payload.destination,
+                    "selected_slots": payload.selected_slots,
+                    "preference": payload.preference,
+                },
+            }
+        ).encode("utf-8")
         http_request = request.Request(
-            url=f"{service_url.rstrip('/')}/plan",
+            url=f"{service_url.rstrip('/')}/a2a",
             data=body,
             headers={"Content-Type": "application/json"},
             method="POST",
@@ -329,7 +345,8 @@ def run_guidance_plan(payload: GuidancePlanRequest) -> GuidancePlanResponse:
         try:
             with request.urlopen(http_request, timeout=25) as response:
                 response_json = json.loads(response.read().decode("utf-8"))
-            return GuidancePlanResponse.model_validate(response_json)
+            itinerary_payload = response_json.get("itinerary_plan", response_json)
+            return GuidancePlanResponse.model_validate(itinerary_payload)
         except (error.URLError, error.HTTPError, json.JSONDecodeError, ValueError):
             pass
 
